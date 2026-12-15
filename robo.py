@@ -23,6 +23,7 @@ from pathlib import Path
 import pymysql
 import requests
 
+import odds
 import previsoes
 from lesoes import Lesoes
 
@@ -377,6 +378,7 @@ class Robo:
         else:
             self.lesoes = None
         self.estado = "A arrancar..."
+        self.odds_estado = "Ainda não atualizado"
 
     # -- guardar um jogo vindo do site ------------------------------------
     def processar_jogo(self, m, mostrar_novidades):
@@ -446,6 +448,11 @@ class Robo:
             self.lesoes.atualizar(self.ids_competicoes)
             aviso(f"  Lesões: {self.lesoes.estado}")
         self.bd.fazer_previsoes()
+        try:
+            self.odds_estado = odds.atualizar(self.bd.cursor)
+        except Exception as erro:  # sem odds o resto do robô continua
+            self.odds_estado = f"Erro: {erro}"
+        aviso(f"  Odds: {self.odds_estado}")
         self.ultima_carga = dt.datetime.now()
 
     def atualizar_marcadores(self, codigo):

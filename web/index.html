@@ -55,6 +55,15 @@
   .grelha { display: grid; grid-template-columns: 1fr 300px; gap: 20px; align-items: start; }
   @media (max-width: 960px) { .grelha { grid-template-columns: 1fr; } }
 
+  .lucro-pos, .resumo b.lucro-pos { color: var(--verde-claro); }
+  .lucro-neg, .resumo b.lucro-neg, .resumo .grande.lucro-neg { color: var(--vermelho); }
+  .resumo .veredito b { color: inherit; font-size: inherit; }
+  .resumo table.apostas b, .resumo .sub b { font-size: inherit; }
+  .grande { font-size: 34px; font-weight: 800; margin: 10px 0 6px; }
+  .grande .sub { font-size: 13px; font-weight: 400; margin-left: 8px; }
+  .veredito { border-radius: 10px; padding: 10px 12px; margin: 8px 0 12px; line-height: 1.5; }
+  .veredito.mau { background: rgba(248,81,73,.12); border: 1px solid rgba(248,81,73,.45); }
+  .veredito.bom { background: rgba(63,185,80,.12); border: 1px solid rgba(63,185,80,.45); }
   .painel { background: var(--cartao); border: 1px solid var(--linha); border-radius: 12px; overflow: hidden; }
   .abas { display: flex; border-bottom: 1px solid var(--linha); overflow-x: auto; }
   .aba {
@@ -246,9 +255,11 @@ function nomeDia(d) {
 }
 
 // ---------- Ligas ----------
+const NOMES = {};  // código da liga -> nome
 async function carregarLigas() {
   const ligas = await obter("/api/ligas");
   const todas = [{ codigo: "TODAS", nome: "Todas" }, ...ligas];
+  ligas.forEach(l => NOMES[l.codigo] = l.nome);
   if (!todas.some(l => l.codigo === liga)) liga = "TODAS";
   $("ligas").innerHTML = todas.map(l =>
     `<button class="chip ${l.codigo === liga ? "ativo" : ""}" data-liga="${esc(l.codigo)}"
@@ -490,7 +501,10 @@ let umaPorJogo = true;
 const escolhidas = new Map();   // chave -> aposta (para a múltipla)
 
 async function apostas() {
-  const r = await obter(`/api/apostas?liga=${liga}`);
+  const [r, lucro] = await Promise.all([
+    obter(`/api/apostas?liga=${liga}`),
+    obter(`/api/lucro?liga=${liga}`).catch(() => null),
+  ]);
   const pctTxt = v => v == null ? "-" : `${Math.round(v)}%`;
   const aviso = `<div class="aviso">
     <b>⚠️ Antes de apostar</b>
@@ -522,6 +536,8 @@ async function apostas() {
       (${r.melhor_por_jogo.jogos ? Math.round(100 * r.melhor_por_jogo.acertos / r.melhor_por_jogo.jogos) : 0}%).</div>
   </div>`;
 
+  const painelLucro = lucro ? desenharLucro(lucro) : "";
+
   // lista das apostas mais prováveis
   let lista = r.apostas.filter(a => filtroAposta === "todas" || a.tipo === filtroAposta);
   if (umaPorJogo) {
@@ -535,7 +551,7 @@ async function apostas() {
         `<button class="chip ${filtroAposta === k ? "ativo" : ""}" data-filtro="${k}">${n}</button>`).join("")}
       <button class="chip ${umaPorJogo ? "ativo" : ""}" data-uma="1">Só a melhor de cada jogo</button>
     </div>`;
-  if (!lista.length) return aviso + calib + filtros + `<div class="vazio">Não há previsões para os próximos dias.</div>`;
+  if (!lista.length) return aviso + painelLucro + calib + filtros + `<div class="vazio">Não há previsões para os próximos dias.</div>`;
   const linhas = lista.map(a => {
     const chave = `${a.jogo_id}|${a.codigo}`;
     const d = data(a.data_jogo);
@@ -547,18 +563,81 @@ async function apostas() {
       <td class="nome"><b>${esc(a.aposta)}</b><div class="sub">${esc(a.tipo_nome)}</div></td>
       <td><div class="mini"><div style="width:${a.prob}%"></div></div><b>${pctTxt(a.prob)}</b></td>
       <td><b>${a.odd_justa ?? "-"}</b></td>
+      <td>${a.odd_casa == null ? `<span class="sub">-</span>` : `<b>${a.odd_casa.toFixed(2)}</b>`}</td>
+      <td>${a.valor == null ? `<span class="sub">-</span>` :
+        `<b class="${a.valor >= 0 ? "lucro-pos" : "lucro-neg"}">${a.valor > 0 ? "+" : ""}${a.valor.toFixed(0)}%</b>`}</td>
       <td class="sub">${a.hist_pct == null ? "-" : `${Math.round(a.hist_pct)}% <span>(${a.hist_jogos})</span>`}</td>
     </tr>`;
   }).join("");
   const tabela = `<table class="apostas"><thead><tr><th>Múltipla</th><th>Data</th>${liga === "TODAS" ? "<th>Liga</th>" : ""}
     <th class="nome">Jogo</th><th class="nome">Aposta</th><th>Probabilidade</th>
     <th title="Só compensa se a casa pagar MAIS do que isto">Odd justa</th>
+    <th title="Odd média das casas de apostas (aparece uns dias antes do jogo)">Odd da casa</th>
+    <th title="Probabilidade do robô x odd da casa - 1. Positivo = o robô acha que a casa paga demais">Valor</th>
     <th title="Apostas deste tipo com esta probabilidade, nos jogos já jogados">Acertou na época</th></tr></thead>
     <tbody>${linhas}</tbody></table>`;
 
   // múltipla
   window._apostasAtuais = r.apostas;
-  return aviso + calib + filtros + `<div id="multipla"></div>` + tabela;
+  return aviso + painelLucro + calib + filtros + `<div id="multipla"></div>` + tabela;
+}
+
+function desenharLucro(l) {
+  const eur = v => `${v > 0 ? "+" : ""}${v.toFixed(2).replace(".", ",")} €`;
+  const pct = v => v == null ? "-" : `${v > 0 ? "+" : ""}${v.toFixed(1).replace(".", ",")}%`;
+  const cor = v => v == null ? "" : v >= 0 ? "lucro-pos" : "lucro-neg";
+  const p = l.passado;
+  if (!p.jogos) return `<div class="resumo"><div class="barra"><h2>💰 Lucro com odds reais</h2></div>
+    <div class="sub">Ainda não há odds para esta liga (a Champions não tem odds grátis).</div></div>`;
+  const principal = p.estrategias.find(e => e.margem === l.margem) || p.estrategias[0];
+  const linha = (nome, e) => `<tr><td class="nome">${nome}</td><td>${e.apostas}</td>
+    <td>${e.acerto == null ? "-" : Math.round(e.acerto) + "%"}</td><td>${e.odd_media ? e.odd_media.toFixed(2) : "-"}</td>
+    <td><b class="${cor(e.lucro)}">${eur(e.lucro)}</b></td><td><b class="${cor(e.roi)}">${pct(e.roi)}</b></td></tr>`;
+  const ligas = Object.entries(p.por_liga).map(([c, e]) => linha(`Só ${NOMES[c] || c}`, e)).join("");
+  const reg = l.registo;
+  const rr = reg.resumo;
+  const veredito = principal.roi == null ? "" : principal.roi < 0
+    ? `<div class="veredito mau">❌ <b>Conclusão:</b> com as odds reais, o robô <b>perde dinheiro</b> nesta época
+        (${pct(principal.roi)} do que se aposta) e faz pior do que apostar sempre no favorito (${pct(p.favorito.roi)}).
+        As casas de apostas já sabem tudo o que o robô sabe, e ainda ficam com a margem delas.
+        <b>Não uses estas previsões para apostar dinheiro a sério nem para as vender.</b></div>`
+    : `<div class="veredito bom">✅ Nesta época o robô teria ganho ${pct(principal.roi)}. Mas um bom resultado no passado
+        pode ser sorte: só o <b>registo feito antes dos jogos</b>, com centenas de apostas, prova que funciona.</div>`;
+  const ultimas = reg.apostas.slice(0, 12).map(a => {
+    const d = data(a.data_jogo);
+    const res = a.resultado == null ? `<span class="sub">por jogar</span>`
+      : `<b class="${a.resultado ? "lucro-pos" : "lucro-neg"}">${a.resultado ? "ganhou" : "perdeu"} ${eur(a.lucro)}</b>`;
+    return `<tr><td class="sub">${esc(d.toLocaleDateString("pt-PT", { day: "2-digit", month: "2-digit" }))}</td>
+      <td class="nome">${esc(a.casa)} <span class="sub">vs</span> ${esc(a.fora)}</td><td><b>${esc(a.escolha)}</b></td>
+      <td>${Math.round(a.prob)}%</td><td>${a.odd.toFixed(2)}</td><td>${pct(a.valor)}</td><td>${res}</td></tr>`;
+  }).join("");
+  const registo = reg.apostas.length
+    ? `<div class="sub">Desde ${esc(reg.desde)}: <b>${rr.apostas}</b> apostas já jogadas
+        (ganhou ${rr.ganhas}), lucro <b class="${cor(rr.lucro)}">${eur(rr.lucro)}</b>
+        (${pct(rr.roi)}); ${reg.por_jogar} por jogar.${rr.apostas < 300 ? " Ainda são poucas apostas: o resultado ainda é muito sorte." : ""}</div>
+       <table class="apostas" style="margin-top:8px"><thead><tr><th>Dia</th><th class="nome">Jogo</th><th>Aposta</th>
+        <th>Robô</th><th>Odd</th><th>Valor</th><th>Resultado</th></tr></thead><tbody>${ultimas}</tbody></table>`
+    : `<div class="sub">Ainda não há apostas registadas. As odds dos próximos jogos aparecem uns dias antes
+        (normalmente à sexta e à terça); a partir daí o robô guarda aqui as apostas de valor <b>antes</b> de cada jogo.</div>`;
+  return `<div class="resumo">
+    <div class="barra"><h2>💰 Lucro com odds reais</h2></div>
+    <div class="sub">Acertar não chega: a casa paga pouco quando a aposta é provável. Aqui o robô aposta 1 € em cada
+      <b>aposta de valor</b> (quando a probabilidade dele x a odd média das casas dá pelo menos +${l.margem}%,
+      com odds até ${l.odd_maxima}) e conta o dinheiro. As previsões da época foram feitas só com os jogos anteriores.
+      Odds: football-data.co.uk.</div>
+    <div class="grande ${cor(principal.roi)}">${pct(principal.roi)}
+      <span class="sub">${principal.apostas} apostas em ${p.jogos} jogos · ${eur(principal.lucro)} com 1 € em cada</span></div>
+    ${veredito}
+    <table class="apostas"><thead><tr><th class="nome">Estratégia (época atual)</th><th>Apostas</th><th>Acertou</th>
+      <th>Odd média</th><th>Lucro</th><th>Retorno</th></tr></thead><tbody>
+      ${p.estrategias.map(e => linha(`Apostas de valor ≥ ${e.margem}%`, e)).join("")}
+      ${linha("Sempre no favorito do robô (1X2)", p.favorito)}
+      ${linha("Apostar em tudo (é a margem das casas)", p.tudo)}
+      ${ligas}
+    </tbody></table>
+    <div class="barra" style="margin-top:14px"><h2>📒 Registo antes dos jogos (a prova a sério)</h2></div>
+    ${registo}
+  </div>`;
 }
 
 function desenharMultipla() {
@@ -632,7 +711,7 @@ function prepararModoPublico() {
     estatísticas, não são certezas nem conselhos. Apostar envolve perder dinheiro: aposta só o que podes perder e
     só em sites licenciados pelo SRIJ. Se o jogo deixar de ser diversão, procura ajuda (vê "Jogo Responsável" no site do SRIJ).`;
   document.querySelector("main").prepend(aviso);
-  document.querySelector("footer").innerHTML = `Dados: football-data.org e api-football.com · previsões calculadas
+  document.querySelector("footer").innerHTML = `Dados: football-data.org, api-football.com e odds de football-data.co.uk · previsões calculadas
     com o modelo de Poisson · atualizado automaticamente de 15 em 15 minutos · projeto pessoal, sem fins comerciais.`;
 }
 

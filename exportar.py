@@ -107,6 +107,7 @@ def main():
         escrever(f"apostas_{codigo}.json", api(f"/api/apostas?liga={codigo}"))
         escrever(f"previsoes_{codigo}.json", api(f"/api/previsoes?liga={codigo}"))
         escrever(f"teste_{codigo}.json", api(f"/api/teste?liga={codigo}"))
+        escrever(f"lucro_{codigo}.json", api(f"/api/lucro?liga={codigo}"))
 
     # guardar as lesões para a próxima atualização
     linhas = app_mod.consultar(

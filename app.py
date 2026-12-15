@@ -20,6 +20,7 @@ import pymysql
 import pymysql.cursors
 from flask import Flask, jsonify, request, send_from_directory
 
+import odds
 import robo as robo_mod
 
 PORTA = 5000
@@ -32,6 +33,7 @@ app = Flask(__name__, static_folder=None)
 cfg = robo_mod.ler_config()
 robo = robo_mod.Robo(cfg)
 LIGAS_CONFIG = robo.codigos
+odds.preparar_tabelas(robo.bd.cursor)
 
 
 # ---------------------------------------------------------------------
@@ -95,6 +97,7 @@ def api_estado():
         "intervalo": robo.intervalo,
         "novidades": list(reversed(robo_mod.eventos)),
         "lesoes": robo.lesoes.estado if robo.lesoes else "Sem chave do api-football.com no config.ini",
+        "odds": robo.odds_estado,
     })
 
 
@@ -350,6 +353,14 @@ def api_apostas():
             JOIN equipas ef    ON ef.id = j.equipa_fora_id
             WHERE {filtro} AND j.estado IN ('SCHEDULED','TIMED') AND p.prob_casa IS NOT NULL
             ORDER BY j.data_jogo""", params)
+    # odds reais das casas (aparecem uns dias antes de cada jogo)
+    ids = [j["jogo_id"] for j in jogos]
+    odds_reais = {}
+    if ids:
+        marcas = ",".join(["%s"] * len(ids))
+        for o in consultar(f"SELECT * FROM odds_jogos WHERE jogo_id IN ({marcas})", ids):
+            odds_reais[o["jogo_id"]] = {"1": o["odd_casa"], "X": o["odd_empate"], "2": o["odd_fora"],
+                                        "+2.5": o["odd_mais"], "-2.5": o["odd_menos"]}
     apostas = []
     for j in jogos:
         ops = opcoes_aposta(float(j["prob_casa"]) / 100, float(j["prob_empate"]) / 100,
@@ -365,6 +376,9 @@ def api_apostas():
                 "faixa": faixa(prob), "hist_jogos": jogos_h,
                 "hist_pct": round(100 * certos_h / jogos_h, 1) if jogos_h else None,
             })
+            odd = (odds_reais.get(j["jogo_id"]) or {}).get(codigo)
+            apostas[-1]["odd_casa"] = float(odd) if odd else None
+            apostas[-1]["valor"] = round(100 * (prob * float(odd) - 1), 1) if odd else None
     apostas.sort(key=lambda a: -a["prob"])
 
     calibracao = [{"tipo": t, "tipo_nome": TIPOS_APOSTA[t], "faixa": f, "jogos": v[0],
@@ -373,6 +387,17 @@ def api_apostas():
     return jsonify({
         "apostas": apostas, "calibracao": calibracao,
         "melhor_por_jogo": {"jogos": melhor_por_jogo[0], "acertos": melhor_por_jogo[1]},
+    })
+
+
+@app.route("/api/lucro")
+def api_lucro():
+    """Prova de lucro: a época com odds reais + o registo feito antes dos jogos."""
+    liga = liga_pedida()
+    return jsonify({
+        "passado": odds.lucro_passado(robo.bd.cursor, liga),
+        "registo": odds.resumo_registo(robo.bd.cursor, liga),
+        "margem": int(odds.MARGEM * 100), "odd_maxima": odds.ODD_MAXIMA,
     })
 
 

@@ -5,6 +5,8 @@
 #    2) corre o robô uma vez (vai buscar jogos, marcadores e lesões)
 #    3) cria o site público (python exportar.py)
 #    4) publica o site no GitHub Pages
+#  O registo das apostas (escolhidas ANTES dos jogos) fica no ramo "registo"
+#  do repositório, com a data e hora de cada atualização: é a prova pública.
 #  As chaves dos sites ficam guardadas em segredo no GitHub
 #  (Settings -> Secrets and variables -> Actions), nunca aqui.
 # =====================================================================
@@ -18,7 +20,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write   # para guardar o registo das apostas no ramo "registo"
   pages: write
   id-token: write
 
@@ -104,8 +106,36 @@ jobs:
           base_de_dados = robo_estatisticas
           EOF
 
+      - name: Buscar o registo das apostas
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          URL="https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git"
+          if ! git clone -q --depth 1 --branch registo "$URL" registo 2>/dev/null; then
+            echo "Ainda não há registo: vou criar o ramo 'registo'."
+            mkdir -p registo && cd registo
+            git init -q -b registo && git remote add origin "$URL"
+            printf '%s
+' "# Registo das apostas do robô" ""               "Cada linha de apostas.csv foi guardada ANTES do jogo (coluna registado_em)."               "O histórico deste ramo mostra quando cada aposta entrou: não dá para mudar depois." > README.md
+          fi
+
       - name: Correr o robô
+        env:
+          REGISTO_APOSTAS: registo/apostas.csv
         run: python robo.py --uma-vez
+
+      - name: Guardar o registo das apostas
+        run: |
+          cd registo
+          git config user.name "robo-apostas"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "O registo não mudou."
+          else
+            git commit -q -m "Registo de apostas $(date '+%Y-%m-%d %H:%M')"
+            git push -q origin registo
+          fi
 
       - name: Criar o site público
         env:

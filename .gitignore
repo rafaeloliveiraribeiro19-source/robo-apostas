@@ -6,3 +6,4 @@ _site/
 __pycache__/
 *.pyc
 lesoes_anteriores.json
+registo/

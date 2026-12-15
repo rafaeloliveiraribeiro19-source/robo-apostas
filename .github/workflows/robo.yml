@@ -115,8 +115,9 @@ jobs:
             echo "Ainda não há registo: vou criar o ramo 'registo'."
             mkdir -p registo && cd registo
             git init -q -b registo && git remote add origin "$URL"
-            printf '%s
-' "# Registo das apostas do robô" ""               "Cada linha de apostas.csv foi guardada ANTES do jogo (coluna registado_em)."               "O histórico deste ramo mostra quando cada aposta entrou: não dá para mudar depois." > README.md
+            echo "# Registo das apostas do robô" > README.md
+            echo "Cada linha de apostas.csv foi guardada ANTES do jogo (coluna registado_em)." >> README.md
+            echo "O histórico deste ramo mostra quando cada aposta entrou: não dá para mudar depois." >> README.md
           fi
 
       - name: Correr o robô

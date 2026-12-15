@@ -1,0 +1,122 @@
+# =====================================================================
+#  ROBÔ ONLINE
+#  De 15 em 15 minutos o GitHub liga um computador na internet que:
+#    1) cria uma base de dados MySQL vazia (com o robo_estatisticas.sql)
+#    2) corre o robô uma vez (vai buscar jogos, marcadores e lesões)
+#    3) cria o site público (python exportar.py)
+#    4) publica o site no GitHub Pages
+#  As chaves dos sites ficam guardadas em segredo no GitHub
+#  (Settings -> Secrets and variables -> Actions), nunca aqui.
+# =====================================================================
+name: Robô de estatísticas
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"     # de 15 em 15 minutos (às vezes o GitHub atrasa um pouco)
+  workflow_dispatch:            # botão "Run workflow" para correr à mão
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: robo
+  cancel-in-progress: false
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TZ: Europe/Lisbon
+    environment:
+      name: github-pages
+      url: ${{ steps.publicar.outputs.page_url }}
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: raiz
+          TZ: Europe/Lisbon
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -praiz"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+
+    steps:
+      - name: Buscar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar o Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar as bibliotecas
+        run: pip install pymysql requests flask
+
+      - name: Criar a base de dados
+        run: mysql -h 127.0.0.1 -uroot -praiz --default-character-set=utf8mb4 < robo_estatisticas.sql > /dev/null
+
+      - name: Lesões da atualização anterior
+        run: |
+          SITE="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+          curl -fsSL "$SITE/dados/lesoes_cache.json" -o lesoes_anteriores.json || rm -f lesoes_anteriores.json
+
+      - name: Escrever o config.ini (com as chaves secretas)
+        env:
+          CHAVE_FD: ${{ secrets.FOOTBALL_DATA_KEY }}
+          CHAVE_AF: ${{ secrets.API_FOOTBALL_KEY }}
+        run: |
+          if [ -z "$CHAVE_FD" ]; then
+            echo "Falta o segredo FOOTBALL_DATA_KEY no GitHub (Settings -> Secrets and variables -> Actions)."
+            exit 1
+          fi
+          # As lesões só são pedidas de 6 em 6 horas (o plano grátis só tem 100 pedidos por dia),
+          # ou quando não há lesões guardadas da vez anterior.
+          HORA=$(date -u +%H); MINUTO=$(date -u +%M)
+          CHAVE_LESOES=""
+          if [ -n "$CHAVE_AF" ]; then
+            if [ ! -f lesoes_anteriores.json ] || { [ $((10#$HORA % 6)) -eq 5 ] && [ $((10#$MINUTO)) -lt 15 ]; }; then
+              CHAVE_LESOES="$CHAVE_AF"
+              echo "Esta atualização vai buscar lesões novas."
+            fi
+          fi
+          cat > config.ini <<EOF
+          [api]
+          chave = $CHAVE_FD
+          competicoes = PL,PD,BL1,SA,FL1,PPL,CL
+          intervalo = 60
+
+          [lesoes]
+          chave = $CHAVE_LESOES
+
+          [mysql]
+          host = 127.0.0.1
+          porta = 3306
+          utilizador = root
+          password = raiz
+          base_de_dados = robo_estatisticas
+          EOF
+
+      - name: Correr o robô
+        run: python robo.py --uma-vez
+
+      - name: Criar o site público
+        env:
+          LESOES_ANTERIORES: lesoes_anteriores.json
+        run: python exportar.py
+
+      - name: Preparar o site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Publicar o site
+        id: publicar
+        uses: actions/deploy-pages@v4

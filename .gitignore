@@ -1,0 +1,8 @@
+# NUNCA enviar para o GitHub: tem as tuas chaves e passwords
+config.ini
+
+# ficheiros gerados
+_site/
+__pycache__/
+*.pyc
+lesoes_anteriores.json

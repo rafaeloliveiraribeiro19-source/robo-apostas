@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robô de Estatísticas</title>
+<style>
+  :root {
+    --fundo: #0d1117;
+    --cartao: #161b22;
+    --cartao2: #1c232c;
+    --linha: #2a323d;
+    --texto: #e6edf3;
+    --suave: #8b949e;
+    --verde: #2ea043;
+    --verde-claro: #3fb950;
+    --vermelho: #f85149;
+    --amarelo: #d29922;
+    --azul: #58a6ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--fundo); color: var(--texto);
+    font: 15px/1.45 "Segoe UI", system-ui, sans-serif;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 16px 28px; border-bottom: 1px solid var(--linha);
+    background: linear-gradient(90deg, #0f2a17 0%, var(--fundo) 60%);
+    flex-wrap: wrap;
+  }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo .bola { font-size: 30px; }
+  .logo h1 { margin: 0; font-size: 20px; letter-spacing: .3px; }
+  .logo small { color: var(--suave); display: block; font-size: 12.5px; }
+  .estado {
+    display: flex; align-items: center; gap: 8px; padding: 6px 14px;
+    border: 1px solid var(--linha); border-radius: 999px; background: var(--cartao);
+    font-size: 13px; color: var(--suave);
+  }
+  .ponto { width: 9px; height: 9px; border-radius: 50%; background: var(--amarelo); }
+  .ponto.ok { background: var(--verde-claro); box-shadow: 0 0 0 0 rgba(63,185,80,.7); animation: pulsar 2s infinite; }
+  .ponto.erro { background: var(--vermelho); }
+  @keyframes pulsar { 70% { box-shadow: 0 0 0 8px rgba(63,185,80,0); } 100% { box-shadow: 0 0 0 0 rgba(63,185,80,0); } }
+
+  main { max-width: 1240px; margin: 0 auto; padding: 22px 28px 40px; }
+  .ligas { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+  .chip {
+    border: 1px solid var(--linha); background: var(--cartao); color: var(--texto);
+    padding: 7px 14px; border-radius: 999px; cursor: pointer; font-size: 13.5px;
+  }
+  .chip:hover { border-color: var(--suave); }
+  .chip.ativo { background: var(--verde); border-color: var(--verde); color: #fff; font-weight: 600; }
+
+  .grelha { display: grid; grid-template-columns: 1fr 300px; gap: 20px; align-items: start; }
+  @media (max-width: 960px) { .grelha { grid-template-columns: 1fr; } }
+
+  .painel { background: var(--cartao); border: 1px solid var(--linha); border-radius: 12px; overflow: hidden; }
+  .abas { display: flex; border-bottom: 1px solid var(--linha); overflow-x: auto; }
+  .aba {
+    background: none; border: 0; color: var(--suave); padding: 13px 20px; cursor: pointer;
+    font-size: 14.5px; border-bottom: 2px solid transparent; white-space: nowrap;
+  }
+  .aba:hover { color: var(--texto); }
+  .aba.ativo { color: var(--texto); border-bottom-color: var(--verde-claro); font-weight: 600; }
+  .conteudo { padding: 18px 20px; min-height: 300px; }
+  .vazio { color: var(--suave); text-align: center; padding: 50px 10px; }
+
+  /* Jogos */
+  .dia { color: var(--suave); font-size: 12.5px; text-transform: uppercase; letter-spacing: .6px;
+         margin: 18px 0 8px; }
+  .dia:first-child { margin-top: 0; }
+  .jogo {
+    display: grid; grid-template-columns: 54px 92px 1fr 70px 1fr 96px; align-items: center; gap: 10px;
+    padding: 10px 12px; border-radius: 8px; background: var(--cartao2); margin-bottom: 6px;
+  }
+  .jogo.vivo { outline: 1px solid rgba(248,81,73,.55); background: #2a1a1c; }
+  .tag { font-size: 11px; font-weight: 700; color: var(--suave); background: var(--fundo);
+         border-radius: 4px; padding: 2px 6px; text-align: center; }
+  .quando { font-size: 13px; color: var(--suave); }
+  .quando.vivo { color: var(--vermelho); font-weight: 700; }
+  .casa { text-align: right; }
+  .equipa { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .placar { text-align: center; font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; }
+  .placar.por-jogar { color: var(--suave); font-weight: 400; font-size: 14px; }
+  .prev { font-size: 11.5px; color: var(--azul); text-align: right; }
+  @media (max-width: 640px) {
+    .jogo { grid-template-columns: 70px 1fr 56px 1fr; }
+    .jogo .tag, .jogo .prev { display: none; }
+  }
+
+  /* Tabelas */
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 8px 8px; text-align: center; border-bottom: 1px solid var(--linha); }
+  th { color: var(--suave); font-weight: 600; font-size: 12.5px; }
+  td.nome, th.nome { text-align: left; }
+  tr:hover td { background: var(--cartao2); }
+  td.pos { color: var(--suave); width: 34px; }
+  td.pts { font-weight: 700; }
+  .cl tr:nth-child(-n+4) td.pos { color: var(--verde-claro); font-weight: 700; }
+  .sub { color: var(--suave); font-size: 12.5px; }
+  .barra { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;
+           gap: 10px; flex-wrap: wrap; }
+  .barra h2 { margin: 0; font-size: 16px; }
+  .interruptor { display: flex; gap: 6px; }
+  .interruptor button { font-size: 12.5px; padding: 5px 11px; }
+
+  .acerto { color: var(--verde-claro); font-weight: 700; }
+  .falha { color: var(--vermelho); font-weight: 700; }
+  .resumo { background: var(--cartao2); border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
+  .resumo b { color: var(--verde-claro); font-size: 18px; }
+
+  /* Previsões */
+  .prev-grelha { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+  .prev-cartao { background: var(--cartao2); border-radius: 10px; padding: 12px 14px; }
+  .prev-topo { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; margin-bottom: 8px; }
+  .prev-jogo { display: grid; grid-template-columns: 1fr 70px 1fr; align-items: center; gap: 8px; margin-bottom: 2px; }
+  .prev-placar { text-align: center; font-size: 22px; font-weight: 700; color: var(--azul); }
+  .probs { display: flex; height: 24px; border-radius: 6px; overflow: hidden; font-size: 11.5px; font-weight: 600; }
+  .pb { display: flex; align-items: center; justify-content: center; min-width: 46px; white-space: nowrap; color: #fff; }
+  .pb.casa { background: #238636; } .pb.empate { background: #57606a; } .pb.fora { background: #1f6feb; }
+  .extras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; text-align: center; }
+  .extras > div { background: var(--fundo); border-radius: 6px; padding: 6px 4px; }
+  .extras span { display: block; font-size: 11px; }
+  .marc { margin-top: 10px; font-size: 13px; }
+  .marc-col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+  .marc-col > div:last-child { text-align: right; }
+  .marc b { color: var(--verde-claro); font-weight: 600; }
+
+  .numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 12px 0; }
+  .numeros > div { background: var(--fundo); border-radius: 8px; padding: 10px; text-align: center; }
+  .numeros b { display: block; font-size: 24px; color: var(--verde-claro); }
+  .numeros span { font-size: 12px; color: var(--suave); }
+  .aviso { background: #2b2111; border: 1px solid #6b4f1d; border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; font-size: 13.5px; }
+  .aviso ul { margin: 6px 0 0; padding-left: 20px; }
+  .aviso li { margin-bottom: 3px; }
+  table.calib td, table.calib th { padding: 6px; }
+  table.apostas td { vertical-align: middle; }
+  .mini { width: 70px; height: 6px; background: var(--fundo); border-radius: 3px; margin: 0 auto 3px; overflow: hidden; }
+  .mini > div { height: 100%; background: var(--verde-claro); }
+  .multipla { background: #12261a; border: 1px solid var(--verde); border-radius: 8px; padding: 10px 14px; margin-bottom: 10px; font-size: 14px; }
+  .multipla.arriscada { background: #2a1a1c; border-color: var(--vermelho); }
+  .multipla b { color: var(--texto); }
+  .revista { margin-top: 6px; font-size: 12px; }
+  .revista b { color: var(--texto); }
+  .sobe { color: var(--verde-claro); font-size: 11px; } .desce { color: var(--vermelho); font-size: 11px; }
+  .detalhes { margin-top: 10px; border-top: 1px solid var(--linha); padding-top: 8px; font-size: 13px; }
+  .detalhes summary { cursor: pointer; color: var(--azul); font-weight: 600; }
+  .duas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 6px; }
+  .duas > div > div { margin-bottom: 3px; }
+  .titulo-eq { font-weight: 700; margin-bottom: 4px; }
+  .pro { color: #7ee2a0; } .contra { color: #ff9b95; }
+
+  /* Novidades */
+  .lateral h3 { margin: 0; padding: 14px 16px; font-size: 14.5px; border-bottom: 1px solid var(--linha); }
+  .novidades { list-style: none; margin: 0; padding: 6px 0; max-height: 520px; overflow-y: auto; }
+  .novidades li { padding: 8px 16px; font-size: 13.5px; border-bottom: 1px solid var(--linha); }
+  .novidades li:last-child { border-bottom: 0; }
+  .novidades .golo { color: var(--verde-claro); font-weight: 600; }
+  footer { color: var(--suave); font-size: 12px; text-align: center; margin-top: 26px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <span class="bola">⚽</span>
+    <div>
+      <h1>Robô de Estatísticas</h1>
+      <small>Jogos ao vivo, classificações, marcadores e previsões</small>
+    </div>
+  </div>
+  <div class="estado"><span class="ponto" id="ponto"></span><span id="estado">A ligar…</span></div>
+</header>
+
+<main>
+  <div class="ligas" id="ligas"></div>
+
+  <div class="grelha">
+    <section class="painel">
+      <nav class="abas">
+        <button class="aba ativo" data-aba="jogos">Jogos</button>
+        <button class="aba" data-aba="classificacao">Classificação</button>
+        <button class="aba" data-aba="marcadores">Marcadores</button>
+        <button class="aba" data-aba="previsoes">Previsões</button>
+        <button class="aba" data-aba="apostas">Apostas</button>
+      </nav>
+      <div class="conteudo" id="conteudo"><div class="vazio">A carregar…</div></div>
+    </section>
+
+    <aside class="painel lateral">
+      <h3>🔔 Últimas novidades</h3>
+      <ul class="novidades" id="novidades"></ul>
+    </aside>
+  </div>
+
+  <footer>Dados: football-data.org (plano grátis, resultados com alguns minutos de atraso).
+    A página atualiza-se sozinha a cada 30 segundos.</footer>
+</main>
+
+<script>
+const ESTADOS = {
+  SCHEDULED: "Agendado", TIMED: "Agendado", IN_PLAY: "Ao vivo", PAUSED: "Intervalo",
+  EXTRA_TIME: "Prolong.", PENALTY_SHOOTOUT: "Penáltis", FINISHED: "Terminado",
+  AWARDED: "Decidido", SUSPENDED: "Suspenso", POSTPONED: "Adiado", CANCELLED: "Cancelado"
+};
+const AO_VIVO = ["IN_PLAY", "PAUSED", "EXTRA_TIME", "PENALTY_SHOOTOUT"];
+const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
+let liga = localStorage.getItem("liga") || "TODAS";
+// MODO PÚBLICO: a versão online (GitHub Pages) só mostra apostas e previsões
+// e lê os dados de ficheiros .json em vez de falar com a app.
+const PUBLICO = window.MODO_PUBLICO === true;
+const ABAS_PUBLICAS = ["apostas", "previsoes"];
+let aba = localStorage.getItem("aba") || (PUBLICO ? "apostas" : "jogos");
+if (PUBLICO && !ABAS_PUBLICAS.includes(aba)) aba = "apostas";
+let classifAoVivo = false;
+const abertos = new Set();  // cartões de previsão abertos (para não fecharem ao atualizar)
+
+const $ = id => document.getElementById(id);
+const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function caminho(url) {
+  if (!PUBLICO) return url;
+  const u = new URL(url, location.href);
+  const nome = u.pathname.split("/").pop();
+  const liga = u.searchParams.get("liga");
+  return `dados/${nome}${liga ? "_" + liga : ""}.json?v=${Math.floor(Date.now() / 60000)}`;
+}
+
+async function obter(url) {
+  const r = await fetch(caminho(url));
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+function data(txt) { return txt ? new Date(txt) : null; }
+function hora(d) { return d.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }); }
+function nomeDia(d) {
+  const hoje = new Date(); hoje.setHours(0,0,0,0);
+  const dia = new Date(d); dia.setHours(0,0,0,0);
+  const dif = Math.round((dia - hoje) / 86400000);
+  if (dif === 0) return "Hoje";
+  if (dif === -1) return "Ontem";
+  if (dif === 1) return "Amanhã";
+  return `${DIAS[d.getDay()]}, ${d.toLocaleDateString("pt-PT", { day: "numeric", month: "long" })}`;
+}
+
+// ---------- Ligas ----------
+async function carregarLigas() {
+  const ligas = await obter("/api/ligas");
+  const todas = [{ codigo: "TODAS", nome: "Todas" }, ...ligas];
+  if (!todas.some(l => l.codigo === liga)) liga = "TODAS";
+  $("ligas").innerHTML = todas.map(l =>
+    `<button class="chip ${l.codigo === liga ? "ativo" : ""}" data-liga="${esc(l.codigo)}"
+      title="${esc(l.pais || "")}">${esc(l.nome)}</button>`).join("");
+  document.querySelectorAll("#ligas .chip").forEach(b => b.onclick = () => {
+    liga = b.dataset.liga; localStorage.setItem("liga", liga);
+    document.querySelectorAll("#ligas .chip").forEach(x => x.classList.toggle("ativo", x === b));
+    mostrar();
+  });
+}
+
+// ---------- Abas ----------
+document.querySelectorAll(".aba").forEach(b => {
+  b.classList.toggle("ativo", b.dataset.aba === aba);
+  b.onclick = () => {
+    aba = b.dataset.aba; localStorage.setItem("aba", aba);
+    document.querySelectorAll(".aba").forEach(x => x.classList.toggle("ativo", x === b));
+    mostrar();
+  };
+});
+
+async function mostrar() {
+  const alvo = $("conteudo");
+  try {
+    const html = await ({ jogos, classificacao, marcadores, previsoes, apostas })[aba]();
+    alvo.innerHTML = html;
+    alvo.querySelectorAll("details[data-id]").forEach(d => d.addEventListener("toggle", () => {
+      const id = Number(d.dataset.id);
+      d.open ? abertos.add(id) : abertos.delete(id);
+    }));
+    if (aba === "apostas") ligarApostas();
+    if (aba === "classificacao") {
+      document.querySelectorAll("[data-vivo]").forEach(b => b.onclick = () => {
+        classifAoVivo = b.dataset.vivo === "1"; mostrar();
+      });
+    }
+  } catch (e) {
+    alvo.innerHTML = `<div class="vazio">Não consegui ler os dados (${esc(e.message)}). A app ainda está ligada?</div>`;
+  }
+}
+
+async function jogos() {
+  const lista = await obter(`/api/jogos?liga=${liga}`);
+  if (!lista.length) return `<div class="vazio">Não há jogos entre há 3 dias e daqui a 5 dias.</div>`;
+  const vivos = lista.filter(j => AO_VIVO.includes(j.estado));
+  const outros = lista.filter(j => !AO_VIVO.includes(j.estado));
+  let html = "";
+  if (vivos.length) html += `<div class="dia" style="color:var(--vermelho)">● Ao vivo agora</div>` + vivos.map(linhaJogo).join("");
+  let diaAtual = "";
+  // primeiro os de hoje e os próximos, depois os resultados dos últimos dias
+  const hoje = new Date(); hoje.setHours(0,0,0,0);
+  const futuros = outros.filter(j => data(j.data_jogo) >= hoje);
+  const passados = outros.filter(j => data(j.data_jogo) < hoje).reverse();
+  for (const j of [...futuros, ...passados]) {
+    const d = nomeDia(data(j.data_jogo));
+    if (d !== diaAtual) { html += `<div class="dia">${esc(d)}</div>`; diaAtual = d; }
+    html += linhaJogo(j);
+  }
+  return html;
+}
+
+function linhaJogo(j) {
+  const vivo = AO_VIVO.includes(j.estado);
+  const d = data(j.data_jogo);
+  let quando;
+  if (vivo) quando = j.minuto ? `${j.minuto}'` : ESTADOS[j.estado];
+  else if (j.estado === "SCHEDULED" || j.estado === "TIMED") quando = hora(d);
+  else quando = ESTADOS[j.estado] || j.estado;
+  const temPlacar = j.golos_casa !== null;
+  const placar = temPlacar ? `${j.golos_casa} - ${j.golos_fora}` : "vs";
+  const prev = (!temPlacar && j.previsao) ? (j.placar_provavel ? `prev.: ${j.placar_provavel} (${j.previsao})` : `prev.: ${j.previsao}`) : "";
+  return `<div class="jogo ${vivo ? "vivo" : ""}">
+    <span class="tag">${esc(j.liga)}</span>
+    <span class="quando ${vivo ? "vivo" : ""}">${vivo ? "● " : ""}${esc(quando)}</span>
+    <span class="equipa casa">${esc(j.casa)}</span>
+    <span class="placar ${temPlacar ? "" : "por-jogar"}">${placar}</span>
+    <span class="equipa">${esc(j.fora)}</span>
+    <span class="prev">${esc(prev)}</span>
+  </div>`;
+}
+
+async function classificacao() {
+  const r = await obter(`/api/classificacao?liga=${liga}&ao_vivo=${classifAoVivo ? 1 : 0}`);
+  const aviso = liga === "TODAS" ? `<div class="sub">Escolhe uma liga lá em cima. A mostrar: ${esc(r.liga)}</div>` : "";
+  const topo = `<div class="barra"><div><h2>Classificação ${esc(r.liga)}</h2>${aviso}</div>
+    <div class="interruptor">
+      <button class="chip ${!classifAoVivo ? "ativo" : ""}" data-vivo="0">Oficial</button>
+      <button class="chip ${classifAoVivo ? "ativo" : ""}" data-vivo="1">Ao vivo</button>
+    </div></div>`;
+  if (!r.tabela.length) return topo + `<div class="vazio">Ainda não há jogos terminados nesta liga.</div>`;
+  const linhas = r.tabela.map((t, i) => `<tr>
+    <td class="pos">${i + 1}</td><td class="nome">${esc(t.equipa)}</td>
+    <td>${t.jogos}</td><td>${t.vitorias}</td><td>${t.empates}</td><td>${t.derrotas}</td>
+    <td>${t.golos_marcados}:${t.golos_sofridos}</td>
+    <td>${t.diferenca > 0 ? "+" : ""}${t.diferenca}</td><td class="pts">${t.pontos}</td></tr>`).join("");
+  return topo + `<table class="cl"><thead><tr><th>#</th><th class="nome">Equipa</th><th>J</th>
+    <th>V</th><th>E</th><th>D</th><th>Golos</th><th>Dif</th><th>Pts</th></tr></thead>
+    <tbody>${linhas}</tbody></table>`;
+}
+
+async function marcadores() {
+  const lista = await obter(`/api/marcadores?liga=${liga}`);
+  if (!lista.length) return `<div class="vazio">Ainda não há marcadores.</div>`;
+  const linhas = lista.map((m, i) => `<tr><td class="pos">${i + 1}</td>
+    <td class="nome">${esc(m.jogador)}</td><td class="nome sub">${esc(m.equipa)}</td>
+    ${liga === "TODAS" ? `<td><span class="tag">${esc(m.liga)}</span></td>` : ""}
+    <td class="pts">${m.golos}</td><td>${m.assistencias ?? "-"}</td><td>${m.penaltis ?? "-"}</td></tr>`).join("");
+  return `<table><thead><tr><th>#</th><th class="nome">Jogador</th><th class="nome">Equipa</th>
+    ${liga === "TODAS" ? "<th>Liga</th>" : ""}<th>Golos</th><th>Assist.</th><th>Penáltis</th></tr></thead>
+    <tbody>${linhas}</tbody></table>`;
+}
+
+async function previsoes() {
+  const [r, est, t] = await Promise.all([
+    obter(`/api/previsoes?liga=${liga}`), obter("/api/estado"), obter(`/api/teste?liga=${liga}`)]);
+  const q = t.resumo;
+  const pct = (a, b) => b ? `${Math.round(100 * a / b)}%` : "-";
+  const resumo = q.jogos ? `<div class="resumo">
+    <div class="barra"><h2>📊 Quanto o robô acerta a sério</h2></div>
+    <div class="sub">Teste com os <b>${q.jogos}</b> jogos já jogados desta época: para cada jogo, o robô fez a
+      previsão usando só os jogos anteriores (como se estivesse no passado) e comparámos com o resultado real.</div>
+    <div class="numeros">
+      <div><b>${pct(q.acertos, q.jogos)}</b><span>acerta o vencedor (1X2)<br>${q.acertos} de ${q.jogos}</span></div>
+      <div><b>${pct(q.confiantes_certos, q.confiantes)}</b><span>quando tem 60% ou mais de certeza<br>${q.confiantes_certos} de ${q.confiantes}</span></div>
+      <div><b>${pct(q.acertos_golos, q.jogos)}</b><span>mais/menos de 2,5 golos</span></div>
+      <div><b>${pct(q.acertos_ambas, q.jogos)}</b><span>ambas marcam (sim/não)</span></div>
+      <div><b>${pct(q.exatos, q.jogos)}</b><span>resultado exato<br>${q.exatos} jogos</span></div>
+    </div>
+    <div class="sub">Para comparar: um palpite à sorte acerta o vencedor 33% das vezes; dizer sempre
+      "ganha a casa" acertava ${pct(q.casa_ganhou, q.jogos)}. Escolhendo sempre o favorito das casas de apostas acerta-se à volta de 50%.
+      O futebol tem muita sorte: nenhum robô acerta sempre.</div>
+    <div class="sub" style="margin-top:6px">🚑 Lesões (api-football.com): ${esc(est.lesoes)} ·
+      só aparecem na véspera e no dia do jogo (limite do plano grátis).</div>
+  </div>` : `<div class="resumo">Ainda não há jogos suficientes para testar o robô nesta liga.</div>`;
+  const testados = t.ultimos.length ? `<div class="barra" style="margin-top:22px"><h2>Últimos jogos testados</h2>
+      <span class="sub">o que o robô teria previsto antes do jogo</span></div>
+    <table><thead><tr><th>Data</th>${liga === "TODAS" ? "<th>Liga</th>" : ""}<th class="nome">Jogo</th>
+      <th>Previsão</th><th>Certeza</th><th>Resultado</th><th></th></tr></thead><tbody>
+    ${t.ultimos.map(x => { const d = data(x.data_jogo); return `<tr>
+      <td class="sub">${esc(d.toLocaleDateString("pt-PT", {day:"2-digit", month:"2-digit"}))}</td>
+      ${liga === "TODAS" ? `<td><span class="tag">${esc(x.liga)}</span></td>` : ""}
+      <td class="nome">${esc(x.casa)} <span class="sub">vs</span> ${esc(x.fora)}</td>
+      <td><b>${esc(x.previsao)}</b> <span class="sub">(${esc(x.placar_prev)})</span></td>
+      <td class="sub">${Math.round(x.confianca)}%</td>
+      <td>${x.golos_casa}-${x.golos_fora}</td>
+      <td>${x.acertou_1x2 ? `<span class="acerto">✔</span>` : `<span class="falha">✘</span>`}${x.acertou_placar ? " 🎯" : ""}</td>
+    </tr>`; }).join("")}</tbody></table>` : "";
+  if (!r.previsoes.length) return resumo + `<div class="vazio">Não há previsões para os próximos 7 dias.</div>` + testados;
+  const pc = v => v == null ? "-" : `${Math.round(v)}%`;
+  const cartoes = r.previsoes.map(p => {
+    const d = data(p.data_jogo);
+    const quando = `${d.toLocaleDateString("pt-PT", { weekday: "short", day: "2-digit", month: "2-digit" })} · ${hora(d)}`;
+    let estado = "";
+    if (p.real) {
+      const certo = p.real === p.previsao;
+      const exato = p.placar_provavel === `${p.golos_casa}-${p.golos_fora}`;
+      estado = `<span class="${certo ? "acerto" : "falha"}">${certo ? "✔ acertou" : "✘ falhou"}
+        ${exato ? " · resultado exato!" : ""}</span> <span class="sub">(acabou ${p.golos_casa}-${p.golos_fora})</span>`;
+    }
+    const barra = p.prob_casa == null ? "" : `
+      <div class="probs">
+        <div class="pb casa" style="flex:${p.prob_casa}">1 · ${pc(p.prob_casa)}</div>
+        <div class="pb empate" style="flex:${p.prob_empate}">X · ${pc(p.prob_empate)}</div>
+        <div class="pb fora" style="flex:${p.prob_fora}">2 · ${pc(p.prob_fora)}</div>
+      </div>`;
+    const lista = lado => p.marcadores.filter(m => m.lado === lado)
+      .map(m => `<div>${esc(m.jogador)} <b>${pc(m.prob)}</b></div>`).join("") || `<div class="sub">sem dados</div>`;
+    const mudou = p.prob_casa_base != null && (Math.abs(p.prob_casa - p.prob_casa_base) >= 0.5
+      || Math.abs(p.prob_fora - p.prob_fora_base) >= 0.5);
+    const seta = (agora, antes) => {
+      const d = Math.round(agora - antes);
+      return d > 0 ? `<span class="sobe">▲${d}</span>` : d < 0 ? `<span class="desce">▼${-d}</span>` : "";
+    };
+    const revista = p.prob_casa_base == null ? "" : `<div class="revista sub">
+      ${mudou
+        ? `Revista com lesões e forma: 1 ${pc(p.prob_casa_base)}→<b>${pc(p.prob_casa)}</b> ${seta(p.prob_casa, p.prob_casa_base)} ·
+           X ${pc(p.prob_empate_base)}→<b>${pc(p.prob_empate)}</b> ${seta(p.prob_empate, p.prob_empate_base)} ·
+           2 ${pc(p.prob_fora_base)}→<b>${pc(p.prob_fora)}</b> ${seta(p.prob_fora, p.prob_fora_base)}`
+        : "Lesões e forma quase não mudam esta previsão."}</div>`;
+    const fatoresLado = lado => {
+      const f = p.fatores.filter(x => x.lado === lado);
+      return f.length ? f.map(x => `<div class="${x.tipo}">${x.tipo === "pro" ? "✔" : "✘"} ${esc(x.texto)}</div>`).join("")
+                      : `<div class="sub">sem dados</div>`;
+    };
+    const lesoesLado = lado => {
+      const l = p.lesoes.filter(x => x.lado === lado);
+      if (!p.lesoes_disponiveis) return `<div class="sub">aparecem na véspera do jogo</div>`;
+      return l.length ? l.map(x => `<div>${x.tipo === "Fora" ? "🚑" : "❓"} ${esc(x.jogador)}
+        <span class="sub">${esc(x.motivo || x.tipo)}</span></div>`).join("") : `<div class="sub">nenhuma conhecida</div>`;
+    };
+    const detalhes = (p.fatores.length || p.lesoes.length) ? `
+      <details class="detalhes" data-id="${p.jogo_id}" ${abertos.has(p.jogo_id) ? "open" : ""}><summary>Prós e contras${p.lesoes.length ? ` · ${p.lesoes.length} baixas` : ""}</summary>
+        <div class="duas">
+          <div><div class="titulo-eq">${esc(p.casa)}</div>${fatoresLado("casa")}</div>
+          <div><div class="titulo-eq">${esc(p.fora)}</div>${fatoresLado("fora")}</div>
+        </div>
+        <div class="sub" style="margin-top:10px">Lesionados, castigados e em dúvida</div>
+        <div class="duas">
+          <div>${lesoesLado("casa")}</div>
+          <div>${lesoesLado("fora")}</div>
+        </div>
+      </details>` : "";
+    const marcadores = p.marcadores.length ? `
+      <div class="marc"><div class="sub">Prováveis marcadores</div>
+        <div class="marc-col"><div>${lista("casa")}</div><div>${lista("fora")}</div></div></div>` : "";
+    return `<div class="prev-cartao">
+      <div class="prev-topo">
+        <span>${liga === "TODAS" ? `<span class="tag">${esc(p.liga)}</span> ` : ""}<span class="sub">${esc(quando)}</span></span>
+        <span>${estado}</span>
+      </div>
+      <div class="prev-jogo">
+        <span class="equipa casa">${esc(p.casa)}</span>
+        <span class="prev-placar" title="Resultado mais provável">${esc(p.placar_provavel || "?")}</span>
+        <span class="equipa">${esc(p.fora)}</span>
+      </div>
+      <div class="sub" style="text-align:center;margin-bottom:8px">
+        Resultado mais provável${p.prob_placar != null ? ` (${pc(p.prob_placar)})` : ""} ·
+        golos esperados ${p.golos_casa_prev.toFixed(1)} - ${p.golos_fora_prev.toFixed(1)} ·
+        previsão <b>${esc(p.previsao)}</b>
+      </div>
+      ${barra}
+      ${revista}
+      <div class="extras">
+        <div><span class="sub">Mais de 2,5 golos</span><b>${pc(p.prob_mais_2_5)}</b></div>
+        <div><span class="sub">Menos de 2,5 golos</span><b>${p.prob_mais_2_5 == null ? "-" : pc(100 - p.prob_mais_2_5)}</b></div>
+        <div><span class="sub">Ambas marcam</span><b>${pc(p.prob_ambas_marcam)}</b></div>
+      </div>
+      ${marcadores}
+      ${detalhes}
+    </div>`;
+  }).join("");
+  return resumo + `<div class="barra" style="margin-top:4px"><h2>Próximos jogos</h2></div>
+    <div class="prev-grelha">${cartoes}</div>` + testados;
+}
+
+// ---------- Apostas ----------
+let filtroAposta = "todas";
+let umaPorJogo = true;
+const escolhidas = new Map();   // chave -> aposta (para a múltipla)
+
+async function apostas() {
+  const r = await obter(`/api/apostas?liga=${liga}`);
+  const pctTxt = v => v == null ? "-" : `${Math.round(v)}%`;
+  const aviso = `<div class="aviso">
+    <b>⚠️ Antes de apostar</b>
+    <ul>
+      <li>Apostar é só para <b>maiores de 18 anos</b> e só em sites legais em Portugal (licenciados pelo SRIJ).</li>
+      <li>"Mais provável" <b>não</b> quer dizer "certo": mesmo uma aposta de 90% falha 1 vez em cada 10.</li>
+      <li>Probabilidade alta = a casa paga pouco. Só compensa se a odd da casa for <b>maior</b> do que a
+        <b>odd justa</b> que o robô mostra. Se for menor, a longo prazo perdes dinheiro.</li>
+      <li>Aposta só o que podes perder. Em média, quem aposta perde dinheiro para as casas de apostas.</li>
+    </ul></div>`;
+
+  // tabela de acerto real
+  const tipos = ["vencedor", "dupla", "golos", "ambas"];
+  const nomes = { vencedor: "Vencedor", dupla: "Dupla hipótese", golos: "Mais/menos 2,5", ambas: "Ambas marcam" };
+  const faixas = [50, 60, 70, 80, 90];
+  const celula = (t, f) => {
+    const c = r.calibracao.find(x => x.tipo === t && x.faixa === f);
+    return c ? `<td><b>${Math.round(c.pct)}%</b><div class="sub">${c.acertos}/${c.jogos}</div></td>` : `<td class="sub">-</td>`;
+  };
+  const calib = `<div class="resumo">
+    <div class="barra"><h2>📊 Acerto real na época</h2></div>
+    <div class="sub">Quantas vezes as apostas deram certo nos jogos já jogados, conforme a probabilidade que o robô
+      lhes dava (previsões feitas só com os jogos anteriores). Se o robô diz 70-80% e acertou perto de 75%,
+      quer dizer que as percentagens dele são de confiança.</div>
+    <table class="calib"><thead><tr><th class="nome">Tipo de aposta</th>${faixas.map(f => `<th>${f}-${f + 10}%</th>`).join("")}</tr></thead>
+      <tbody>${tipos.map(t => `<tr><td class="nome">${nomes[t]}</td>${faixas.map(f => celula(t, f)).join("")}</tr>`).join("")}</tbody></table>
+    <div class="sub" style="margin-top:6px">Se em cada jogo escolhesse a aposta simples mais provável (sem duplas hipóteses),
+      teria acertado <b>${r.melhor_por_jogo.acertos} de ${r.melhor_por_jogo.jogos}</b>
+      (${r.melhor_por_jogo.jogos ? Math.round(100 * r.melhor_por_jogo.acertos / r.melhor_por_jogo.jogos) : 0}%).</div>
+  </div>`;
+
+  // lista das apostas mais prováveis
+  let lista = r.apostas.filter(a => filtroAposta === "todas" || a.tipo === filtroAposta);
+  if (umaPorJogo) {
+    const vistos = new Set();
+    lista = lista.filter(a => !vistos.has(a.jogo_id) && vistos.add(a.jogo_id));
+  }
+  lista = lista.slice(0, 40);
+  const filtros = `<div class="barra" style="margin-top:18px"><h2>🎯 Apostas mais prováveis (próximos 7 dias)</h2></div>
+    <div class="ligas" style="margin-bottom:10px">
+      ${[["todas", "Todas"], ...tipos.map(t => [t, nomes[t]])].map(([k, n]) =>
+        `<button class="chip ${filtroAposta === k ? "ativo" : ""}" data-filtro="${k}">${n}</button>`).join("")}
+      <button class="chip ${umaPorJogo ? "ativo" : ""}" data-uma="1">Só a melhor de cada jogo</button>
+    </div>`;
+  if (!lista.length) return aviso + calib + filtros + `<div class="vazio">Não há previsões para os próximos dias.</div>`;
+  const linhas = lista.map(a => {
+    const chave = `${a.jogo_id}|${a.codigo}`;
+    const d = data(a.data_jogo);
+    return `<tr>
+      <td><input type="checkbox" class="escolher" data-chave="${esc(chave)}" ${escolhidas.has(chave) ? "checked" : ""}></td>
+      <td class="sub">${esc(d.toLocaleDateString("pt-PT", { weekday: "short", day: "2-digit", month: "2-digit" }))} ${esc(hora(d))}</td>
+      ${liga === "TODAS" ? `<td><span class="tag">${esc(a.liga)}</span></td>` : ""}
+      <td class="nome">${esc(a.casa)} <span class="sub">vs</span> ${esc(a.fora)}</td>
+      <td class="nome"><b>${esc(a.aposta)}</b><div class="sub">${esc(a.tipo_nome)}</div></td>
+      <td><div class="mini"><div style="width:${a.prob}%"></div></div><b>${pctTxt(a.prob)}</b></td>
+      <td><b>${a.odd_justa ?? "-"}</b></td>
+      <td class="sub">${a.hist_pct == null ? "-" : `${Math.round(a.hist_pct)}% <span>(${a.hist_jogos})</span>`}</td>
+    </tr>`;
+  }).join("");
+  const tabela = `<table class="apostas"><thead><tr><th>Múltipla</th><th>Data</th>${liga === "TODAS" ? "<th>Liga</th>" : ""}
+    <th class="nome">Jogo</th><th class="nome">Aposta</th><th>Probabilidade</th>
+    <th title="Só compensa se a casa pagar MAIS do que isto">Odd justa</th>
+    <th title="Apostas deste tipo com esta probabilidade, nos jogos já jogados">Acertou na época</th></tr></thead>
+    <tbody>${linhas}</tbody></table>`;
+
+  // múltipla
+  window._apostasAtuais = r.apostas;
+  return aviso + calib + filtros + `<div id="multipla"></div>` + tabela;
+}
+
+function desenharMultipla() {
+  const el = document.getElementById("multipla");
+  if (!el) return;
+  const lista = [...escolhidas.values()];
+  if (!lista.length) {
+    el.innerHTML = `<div class="sub" style="margin-bottom:8px">Marca ☑ várias apostas para ver a probabilidade de acertar todas juntas (aposta múltipla).</div>`;
+    return;
+  }
+  const prob = lista.reduce((p, a) => p * a.prob / 100, 1);
+  const odd = lista.reduce((o, a) => o * (a.odd_justa || 1), 1);
+  el.innerHTML = `<div class="multipla ${prob < 0.5 ? "arriscada" : ""}">
+    <b>Múltipla com ${lista.length} aposta${lista.length > 1 ? "s" : ""}:</b>
+    probabilidade de acertar todas <b>${(100 * prob).toFixed(1)}%</b> · odd justa <b>${odd.toFixed(2)}</b>
+    ${prob < 0.5 ? `<div>⚠️ Ao juntar apostas, a probabilidade de acertar tudo cai muito: basta uma falhar para perderes tudo.</div>` : ""}
+    <button class="chip" id="limpar-multipla" style="margin-left:8px">Limpar</button></div>`;
+  document.getElementById("limpar-multipla").onclick = () => { escolhidas.clear(); mostrar(); };
+}
+
+function ligarApostas() {
+  document.querySelectorAll("[data-filtro]").forEach(b => b.onclick = () => { filtroAposta = b.dataset.filtro; mostrar(); });
+  document.querySelectorAll("[data-uma]").forEach(b => b.onclick = () => { umaPorJogo = !umaPorJogo; mostrar(); });
+  document.querySelectorAll(".escolher").forEach(c => c.onchange = () => {
+    const a = (window._apostasAtuais || []).find(x => `${x.jogo_id}|${x.codigo}` === c.dataset.chave);
+    if (c.checked && a) {
+      // só uma aposta por jogo na múltipla
+      for (const k of [...escolhidas.keys()]) if (k.startsWith(`${a.jogo_id}|`)) escolhidas.delete(k);
+      escolhidas.set(c.dataset.chave, a);
+      document.querySelectorAll(".escolher").forEach(o => { if (o !== c && o.dataset.chave.startsWith(`${a.jogo_id}|`)) o.checked = false; });
+    } else {
+      escolhidas.delete(c.dataset.chave);
+    }
+    desenharMultipla();
+  });
+  desenharMultipla();
+}
+
+// ---------- Estado do robô e novidades ----------
+async function atualizarEstado() {
+  try {
+    const e = await obter("/api/estado");
+    const ok = e.estado === "Ligado";
+    $("ponto").className = "ponto " + (ok ? "ok" : (e.estado.startsWith("Erro") || e.estado.startsWith("Parado") ? "erro" : ""));
+    const d = e.ultima_atualizacao ? data(e.ultima_atualizacao) : null;
+    $("estado").textContent = PUBLICO && d
+      ? `Atualizado ${nomeDia(d).toLowerCase()} às ${hora(d)}`
+      : ok && d ? `Robô ligado · atualizado às ${hora(d)}` : `Robô: ${e.estado}`;
+    if (!$("novidades")) return;
+    $("novidades").innerHTML = e.novidades.length
+      ? e.novidades.map(n => `<li class="${n.includes("GOLO") ? "golo" : ""}">${esc(n)}</li>`).join("")
+      : `<li class="sub">Sem novidades ainda. Quando houver golos ou jogos a começar/acabar, aparecem aqui.</li>`;
+  } catch {
+    $("ponto").className = "ponto erro";
+    $("estado").textContent = "Sem ligação à app";
+  }
+}
+
+function prepararModoPublico() {
+  document.querySelectorAll(".aba").forEach(b => {
+    if (!ABAS_PUBLICAS.includes(b.dataset.aba)) b.remove();
+  });
+  const apostasBtn = document.querySelector('.aba[data-aba="apostas"]');
+  if (apostasBtn) apostasBtn.parentNode.prepend(apostasBtn);
+  document.querySelector(".lateral").remove();
+  document.querySelector(".grelha").style.gridTemplateColumns = "1fr";
+  document.querySelector(".logo small").textContent = "As melhores probabilidades dos próximos jogos de futebol";
+  const aviso = document.createElement("div");
+  aviso.className = "aviso";
+  aviso.innerHTML = `<b>🔞 Só para maiores de 18 anos.</b> Estas são probabilidades calculadas por um robô com
+    estatísticas, não são certezas nem conselhos. Apostar envolve perder dinheiro: aposta só o que podes perder e
+    só em sites licenciados pelo SRIJ. Se o jogo deixar de ser diversão, procura ajuda (vê "Jogo Responsável" no site do SRIJ).`;
+  document.querySelector("main").prepend(aviso);
+  document.querySelector("footer").innerHTML = `Dados: football-data.org e api-football.com · previsões calculadas
+    com o modelo de Poisson · atualizado automaticamente de 15 em 15 minutos · projeto pessoal, sem fins comerciais.`;
+}
+
+async function arrancar() {
+  if (PUBLICO) prepararModoPublico();
+  try { await carregarLigas(); } catch {}
+  mostrar(); atualizarEstado();
+  setInterval(() => { mostrar(); atualizarEstado(); }, 30000);
+  setInterval(carregarLigas, 120000);
+}
+arrancar();
+</script>
+</body>
+</html>

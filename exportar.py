@@ -85,9 +85,16 @@ def main():
     ligas = [l for l in api("/api/ligas") if l["codigo"] != "EX"]
     escrever("ligas.json", ligas)
 
-    lesoes_estado = api("/api/estado")["lesoes"]
-    if recuperadas:
-        lesoes_estado = f"{recuperadas} jogadores (da última consulta)"
+    # o robô correu noutro programa, por isso vemos as lesões na base de dados
+    total = app_mod.consultar("SELECT COUNT(*) AS n, MAX(atualizado_em) AS quando FROM lesoes")[0]
+    if app_mod.robo.lesoes is None:
+        lesoes_estado = (f"{total['n']} jogadores fora ou em dúvida hoje e amanhã "
+                         f"(consulta feita de 6 em 6 horas)")
+    elif app_mod.robo.lesoes:
+        lesoes_estado = (f"atualizado às {dt.datetime.now():%H:%M} "
+                         f"({total['n']} jogadores fora ou em dúvida hoje e amanhã)")
+    else:
+        lesoes_estado = "sem chave do api-football.com"
     escrever("estado.json", {
         "estado": "Ligado",
         "ultima_atualizacao": dt.datetime.now().strftime("%Y-%m-%dT%H:%M"),
